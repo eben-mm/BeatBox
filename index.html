@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Universal Beat Station</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --panel-bg: #1e1e24;
+            --primary: #00ffc8; /* Cyan */
+            --secondary: #ff0055; /* Magenta */
+            --text-main: #e0e0e0;
+            --text-dim: #888890;
+            --grid-inactive: #2a2a35;
+            --border-radius: 8px;
+            --font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: var(--font-family);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* Header & Visualizer */
+        header {
+            width: 100%;
+            padding: 15px;
+            text-align: center;
+            background: linear-gradient(180deg, #000000 0%, var(--bg-color) 100%);
+            border-bottom: 1px solid #333;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        canvas#visualizer {
+            width: 100%;
+            height: 60px;
+            display: block;
+            margin-top: 10px;
+            background: #000;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+
+        main {
+            width: 100%;
+            max-width: 1000px;
+            padding: 20px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Controls */
+        .controls-panel {
+            background-color: var(--panel-bg);
+            padding: 15px;
+            border-radius: var(--border-radius);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid #333;
+        }
+
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+        .control-group label { font-size: 0.75rem; color: var(--text-dim); font-weight: 600; text-transform: uppercase; }
+
+        button {
+            background: #333; color: white; border: none; padding: 10px 15px;
+            border-radius: 4px; cursor: pointer; font-weight: 600; transition: all 0.2s;
+            text-transform: uppercase; font-size: 0.8rem;
+        }
+        button:hover { background: #444; transform: translateY(-1px); }
+        button.primary-btn { background-color: var(--primary); color: #000; }
+        button.primary-btn:hover { background-color: #00dba8; }
+        button.active-genre { background-color: var(--secondary); color: white; box-shadow: 0 0 10px var(--secondary); }
+        
+        button.piano-btn { background: #2c3e50; border: 1px solid #34495e; color: #ecf0f1; }
+        button.piano-btn.playing { background: var(--primary); color: #000; border-color: var(--primary); box-shadow: 0 0 15px var(--primary); }
+
+        /* Transport */
+        .transport-controls { display: flex; gap: 10px; }
+        .play-btn { width: 50px; height: 50px; border-radius: 50%; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; background-color: var(--primary); color: #000; }
+        .stop-btn { width: 35px; height: 35px; border-radius: 50%; background-color: #333; color: white; margin-top: 8px; }
+
+        input[type="range"] {
+            -webkit-appearance: none; width: 120px; height: 4px; background: #333;
+            border-radius: 3px; outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 16px; height: 16px; background: var(--primary);
+            border-radius: 50%; cursor: pointer;
+        }
+        .bpm-display { font-size: 1.2rem; font-weight: bold; color: var(--primary); font-family: monospace; }
+
+        /* Genres */
+        .genre-section { background: var(--panel-bg); padding: 15px; border-radius: var(--border-radius); border: 1px solid #333; }
+        .genre-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 5px;
+        }
+        .genre-grid::-webkit-scrollbar { width: 6px; }
+        .genre-grid::-webkit-scrollbar-track { background: #111; }
+        .genre-grid::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+        /* Sequencer */
+        .sequencer-container { background-color: var(--panel-bg); padding: 15px; border-radius: var(--border-radius); border: 1px solid #333; overflow-x: auto; }
+        .sequencer-track { display: flex; align-items: center; margin-bottom: 10px; height: 35px; min-width: 600px; }
+        .track-label { width: 60px; font-size: 0.7rem; font-weight: bold; color: var(--text-dim); text-align: right; padding-right: 10px; flex-shrink: 0; }
+        .steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; flex: 1; }
+        .step-btn { height: 30px; background-color: var(--grid-inactive); border: none; border-radius: 3px; cursor: pointer; transition: background 0.1s; }
+        .step-btn.active { background-color: var(--primary); box-shadow: 0 0 5px var(--primary); }
+        .track-kick .step-btn.active { background-color: #ff4757; box-shadow: 0 0 5px #ff4757; }
+        .track-snare .step-btn.active { background-color: #ffa502; box-shadow: 0 0 5px #ffa502; }
+        .track-hihat .step-btn.active { background-color: #2ed573; box-shadow: 0 0 5px #2ed573; }
+        .track-perc .step-btn.active { background-color: #1e90ff; box-shadow: 0 0 5px #1e90ff; }
+        .step-btn.current-beat { border: 2px solid white; }
+        .step-btn:nth-child(4n) { margin-right: 4px; }
+
+        /* Simple Piano Section */
+        .piano-section {
+            background: linear-gradient(90deg, #1e1e24 0%, #25252d 100%);
+            border: 1px solid #333;
+            padding: 20px;
+            border-radius: var(--border-radius);
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 20px;
+            justify-content: space-between;
+        }
+        .piano-info h3 { margin: 0 0 5px 0; font-size: 1rem; color: var(--primary); }
+        .piano-info p { margin: 0; font-size: 0.8rem; color: var(--text-dim); }
+        
+        .piano-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        select {
+            background: #000; color: var(--primary); border: 1px solid #444; padding: 10px;
+            border-radius: 4px; font-family: inherit; outline: none; height: 40px;
+        }
+
+        /* Toast */
+        #status-msg {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background-color: var(--secondary); color: white; padding: 10px 20px;
+            border-radius: 20px; font-size: 0.85rem; opacity: 0; transition: opacity 0.3s;
+            pointer-events: none; z-index: 100;
+        }
+
+        @media (max-width: 600px) {
+            .controls-panel { flex-direction: column; align-items: stretch; }
+            .transport-controls { justify-content: center; margin-bottom: 10px; }
+            .genre-grid { grid-template-columns: repeat(2, 1fr); max-height: none; }
+            .play-btn { width: 60px; height: 60px; }
+            .stop-btn { width: 40px; height: 40px; margin-top: 12px; }
+            h1 { font-size: 1.2rem; }
+            .piano-section { flex-direction: column; align-items: stretch; }
+            .piano-controls { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Universal Beat Station</h1>
+    <canvas id="visualizer"></canvas>
+</header>
+
+<main>
+    <!-- Status Message -->
+    <div id="status-msg">Status Update</div>
+
+    <!-- Control Panel -->
+    <section class="controls-panel">
+        <div class="control-group" style="align-items: center;">
+            <div class="transport-controls">
+                <button id="play-btn" class="play-btn">▶</button>
+                <button id="stop-btn" class="stop-btn">■</button>
+            </div>
+            <label style="margin-top: 5px;">Playback</label>
+        </div>
+        <div class="control-group">
+            <label>Tempo (BPM): <span id="bpm-val" class="bpm-display">120</span></label>
+            <input type="range" id="bpm-slider" min="50" max="200" value="120">
+        </div>
+        <div class="control-group">
+            <label>Drum Volume</label>
+            <input type="range" id="vol-slider" min="0" max="100" value="80">
+        </div>
+        <button id="init-btn" class="primary-btn">Power On / Init Audio</button>
+    </section>
+
+    <!-- SIMPLIFIED GRAND PIANO SECTION -->
+    <section class="piano-section">
+        <div class="piano-info">
+            <h3>🎹 Sustained Piano & Pads</h3>
+            <p>Plays continuous root notes + pads. Change key while playing.</p>
+        </div>
+        <div class="piano-controls">
+            <button id="piano-toggle" class="piano-btn">▶ START PIANO</button>
+            <select id="piano-key">
+                <option value="C">Key of C</option>
+                <option value="C#">Key of C#</option>
+                <option value="D">Key of D</option>
+                <option value="D#">Key of D#</option>
+                <option value="E">Key of E</option>
+                <option value="F">Key of F</option>
+                <option value="F#">Key of F#</option>
+                <option value="G">Key of G</option>
+                <option value="G#">Key of G#</option>
+                <option value="A">Key of A</option>
+                <option value="A#">Key of A#</option>
+                <option value="B">Key of B</option>
+            </select>
+            <div class="control-group">
+                <label>Piano Vol</label>
+                <input type="range" id="piano-vol" min="0" max="100" value="60">
+            </div>
+        </div>
+    </section>
+
+    <!-- Genre Selection (Kenyan Focus) -->
+    <section class="genre-section">
+        <label style="display:block; margin-bottom:10px; color:var(--text-dim); font-size:0.8rem; font-weight:bold;">SELECT BEAT (KENYAN & WORLD)</label>
+        <div class="genre-grid" id="genre-container">
+            <!-- KENYA -->
+            <button data-genre="isukuti">Isukuti (Luhya)</button>
+            <button data-genre="ohangla">Ohangla (Luo)</button>
+            <button data-genre="benga">Benga (Luo)</button>
+            <button data-genre="mugithi">Mugithi (Kikuyu)</button>
+            <button data-genre="kamba">Kamba (Mwethya)</button>
+            <button data-genre="maasai">Maasai (Enkwaru)</button>
+            <button data-genre="chakacha">Chakacha</button>
+            <button data-genre="kapuka">Kapuka</button>
+            <button data-genre="genge">Genge</button>
+            
+            <!-- AFRICA -->
+            <button data-genre="afrobeats">Afrobeats</button>
+            <button data-genre="afrobeat">Afrobeat (Fela)</button>
+            <button data-genre="lingala">Lingala</button>
+            <button data-genre="seben">Seben</button>
+            <button data-genre="soukous">Soukous</button>
+            <button data-genre="amapiano">Amapiano</button>
+            <button data-genre="kwaito">Kwaito</button>
+            <button data-genre="gqom">Gqom</button>
+            <button data-genre="bongo">Bongo Flava</button>
+            <button data-genre="singeli">Singeli</button>
+            <button data-genre="coupe">Coupé-Décalé</button>
+            <button data-genre="zouk">Zouk</button>
+            <button data-genre="kizomba">Kizomba</button>
+            <button data-genre="taarab">Taarab</button>
+            
+            <!-- WORSHIP & OTHERS -->
+            <button data-genre="worship">Worship / Gospel</button>
+            <button data-genre="reggae">Reggae</button>
+            <button data-genre="hiphop">Hip Hop</button>
+            <button data-genre="rock">Rock</button>
+            <button data-genre="house">Deep House</button>
+            <button data-genre="clave">Clave (3-2)</button>
+            <button data-genre="poly">12/8 Rhythm</button>
+        </div>
+    </section>
+
+    <!-- Sequencer Grid -->
+    <section class="sequencer-container">
+        <div class="sequencer-track track-kick">
+            <div class="track-label">KICK</div>
+            <div class="steps" id="kick-row"></div>
+        </div>
+        <div class="sequencer-track track-snare">
+            <div class="track-label">SNARE</div>
+            <div class="steps" id="snare-row"></div>
+        </div>
+        <div class="sequencer-track track-hihat">
+            <div class="track-label">HI-HAT</div>
+            <div class="steps" id="hat-row"></div>
+        </div>
+        <div class="sequencer-track track-perc">
+            <div class="track-label">PERC</div>
+            <div class="steps" id="perc-row"></div>
+        </div>
+    </section>
+</main>
+
+<script>
+    /* =========================================
+       1. AUDIO ENGINE
+       ========================================= */
+    let audioCtx;
+    let masterGain, pianoGain;
+    let reverbNode;
+    let isPlaying = false;
+    let currentStep = 0;
+    let nextNoteTime = 0.0;
+    let tempo = 120.0;
+    let lookahead = 25.0;
+    let scheduleAheadTime = 0.1;
+    let timerID;
+    let analyser;
+    let noiseBuffer;
+    
+    const stepCount = 16;
+    
+    const pattern = {
+        kick: new Array(stepCount).fill(0),
+        snare: new Array(stepCount).fill(0),
+        hihat: new Array(stepCount).fill(0),
+        perc: new Array(stepCount).fill(0)
+    };
+
+    // Piano State
+    let isPianoPlaying = false;
+    let activePianoNodes = []; // Stores { osc, gain, type, semitoneOffset }
+
+    function initAudio() {
+        if (audioCtx) return;
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+        
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.8;
+        
+        pianoGain = audioCtx.createGain();
+        pianoGain.gain.value = 0.6;
+        
+        // Reverb (Subtle, just for the piano to sound natural)
+        reverbNode = audioCtx.createConvolver();
+        reverbNode.buffer = createImpulseResponse(2.0, 2.0);
+        
+        pianoGain.connect(reverbNode);
+        reverbNode.connect(masterGain);
+        pianoGain.connect(masterGain); // Mix of Dry and Wet
+        
+        masterGain.connect(audioCtx.destination);
+        
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        masterGain.connect(analyser);
+        
+        // Drum Noise
+        const bufferSize = audioCtx.sampleRate * 2;
+        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        drawVisualizer();
+        showToast("Audio Engine Started");
+        document.getElementById('init-btn').style.display = 'none';
+    }
+
+    function createImpulseResponse(duration, decay) {
+        const rate = audioCtx.sampleRate;
+        const length = rate * duration;
+        const impulse = audioCtx.createBuffer(2, length, rate);
+        for (let i = 0; i < length; i++) {
+            const n = i;
+            impulse.getChannelData(0)[i] = (Math.random() * 2 - 1) * Math.pow(1 - n / length, decay);
+            impulse.getChannelData(1)[i] = (Math.random() * 2 - 1) * Math.pow(1 - n / length, decay);
+        }
+        return impulse;
+    }
+
+    /* --- Drum Synth --- */
+    function playKick(time) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(masterGain);
+        osc.frequency.setValueAtTime(150, time);
+        osc.frequency.exponentialRampToValueAtTime(0.001, time + 0.5);
+        gain.gain.setValueAtTime(1, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
+        osc.start(time); osc.stop(time + 0.5);
+    }
+    function playSnare(time) {
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'triangle'; osc.connect(oscGain); oscGain.connect(masterGain);
+        osc.frequency.setValueAtTime(100, time);
+        oscGain.gain.setValueAtTime(0.5, time);
+        oscGain.gain.exponentialRampToValueAtTime(0.01, time + 0.2);
+        osc.start(time); osc.stop(time + 0.2);
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        const noiseFilter = audioCtx.createBiquadFilter();
+        noiseFilter.type = 'highpass'; noiseFilter.frequency.value = 800;
+        const noiseGain = audioCtx.createGain();
+        noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
+        noiseGain.gain.setValueAtTime(0.8, time);
+        noiseGain.gain.exponentialRampToValueAtTime(0.01, time + 0.2);
+        noise.start(time);
+    }
+    function playHiHat(time, open = false) {
+        const decay = open ? 0.3 : 0.05;
+        const noise = audioCtx.createBufferSource();
+        const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * decay, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < buffer.length; i++) data[i] = Math.random() * 2 - 1;
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'highpass'; filter.frequency.value = 5000;
+        const gain = audioCtx.createGain();
+        noise.connect(filter); filter.connect(gain); gain.connect(masterGain);
+        gain.gain.setValueAtTime(0.6, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + decay);
+        noise.start(time);
+    }
+    function playPerc(time) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square'; osc.connect(gain); gain.connect(masterGain);
+        osc.frequency.setValueAtTime(800, time);
+        osc.frequency.linearRampToValueAtTime(600, time + 0.1);
+        gain.gain.setValueAtTime(0.3, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.1);
+        osc.start(time); osc.stop(time + 0.1);
+    }
+
+    /* =========================================
+       2. CONTINUOUS SUSTAINED PIANO ENGINE
+       ========================================= */
+    
+    const baseFreqs = {
+        'C': 261.63, 'C#': 277.18, 'D': 293.66, 'D#': 311.13, 'E': 329.63, 
+        'F': 349.23, 'F#': 369.99, 'G': 392.00, 'G#': 415.30, 'A': 440.00, 
+        'A#': 466.16, 'B': 493.88
+    };
+
+    function getCurrentRootFreq() {
+        const key = document.getElementById('piano-key').value;
+        return baseFreqs[key];
+    }
+
+    function createContinuousPiano() {
+        const rootFreq = getCurrentRootFreq();
+        const now = audioCtx.currentTime;
+
+        // Notes: Root(0), 3rd(4), 5th(7), Bass Root(-12), Bass 5th(-7)
+        // Also adding a Low Pad Layer (-24)
+        const notes = [
+            { offset: 0, type: 'piano' },      // Root
+            { offset: 4, type: 'piano' },      // 3rd
+            { offset: 7, type: 'piano' },      // 5th
+            { offset: -12, type: 'bass' },    // Bass Root
+            { offset: -7, type: 'bass' },     // Bass 5th
+            { offset: -24, type: 'pad' }      // Low Drone Pad
+        ];
+
+        notes.forEach(note => {
+            const freq = rootFreq * Math.pow(2, note.offset / 12);
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            // 1. Waveform Selection
+            if (note.type === 'pad') {
+                osc.type = 'sine'; // Soft pad
+                filter.type = 'lowpass';
+                filter.frequency.value = 800;
+            } else if (note.type === 'bass') {
+                osc.type = 'triangle'; // Warm bass
+                filter.type = 'lowpass';
+                filter.frequency.value = 400;
+            } else {
+                // Piano
+                osc.type = 'sawtooth'; 
+                filter.type = 'lowpass';
+                filter.frequency.value = 3000; // Bright attack
+            }
+
+            osc.frequency.value = freq;
+            
+            // Detune for richness
+            osc.detune.value = (Math.random() * 8) - 4; 
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(pianoGain);
+
+            osc.start(now);
+            
+            // Envelope: Attack -> Sustain (Infinite Hold)
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(0.5, now + 0.1); // 0.1s attack
+            gain.gain.setTargetAtTime(0.4, now + 0.2, 0.1); // Settle to 0.4 sustain
+            
+            // For piano notes, close the filter slightly to simulate decay of harmonics
+            if(note.type === 'piano') {
+                filter.frequency.exponentialRampToValueAtTime(1000, now + 1.0);
+            }
+
+            // Store nodes to stop later or update pitch
+            activePianoNodes.push({
+                osc: osc,
+                gain: gain,
+                offset: note.offset, // Remember the interval
+                filter: filter
+            });
+        });
+    }
+
+    function stopContinuousPiano() {
+        const now = audioCtx.currentTime;
+        activePianoNodes.forEach(n => {
+            try {
+                n.gain.gain.cancelScheduledValues(now);
+                n.gain.setTargetAtTime(0, now, 0.5); // 0.5s Release
+                n.osc.stop(now + 0.6); // Stop after release
+            } catch(e){}
+        });
+        activePianoNodes = [];
+    }
+
+    function togglePiano() {
+        if (!audioCtx) initAudio();
+        const btn = document.getElementById('piano-toggle');
+        
+        if (isPianoPlaying) {
+            // Stop
+            isPianoPlaying = false;
+            stopContinuousPiano();
+            btn.textContent = "▶ START PIANO";
+            btn.classList.remove('playing');
+        } else {
+            // Start
+            isPianoPlaying = true;
+            btn.textContent = "■ STOP PIANO";
+            btn.classList.add('playing');
+            createContinuousPiano(); // Create once and hold
+        }
+    }
+
+    // Handle Key Change while playing
+    document.getElementById('piano-key').addEventListener('change', () => {
+        if (!isPianoPlaying || !audioCtx) return;
+        
+        const newRoot = getCurrentRootFreq();
+        const now = audioCtx.currentTime;
+        
+        // Smoothly slide pitch to new key
+        activePianoNodes.forEach(n => {
+            const newFreq = newRoot * Math.pow(2, n.offset / 12);
+            // Use exponential ramp for natural pitch slide
+            n.osc.frequency.exponentialRampToValueAtTime(newFreq, now + 0.5);
+        });
+        
+        showToast(`Key Changed`);
+    });
+
+    /* =========================================
+       3. GENRES (Kenyan)
+       ========================================= */
+    
+    const presets = {
+        isukuti:   { k:"1001001001001000", s:"0000100000001000", h:"1111111111111111", p:"0000100000001000" },
+        ohangla:   { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0010001000100010" },
+        benga:     { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"1010101010101010" },
+        mugithi:   { k:"1000100010001000", s:"0000100000001000", h:"1010101010101010", p:"0000000000000000" },
+        kamba:     { k:"1000001010000010", s:"0000100000001000", h:"1010101010101010", p:"1000000010000000" },
+        maasai:    { k:"1000000010000000", s:"0000000000001000", h:"0000000000000000", p:"1010101010101010" },
+        chakacha:  { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0000000000000000" },
+        kapuka:    { k:"1001001010001001", s:"0000100000001000", h:"1010101010101010", p:"0000000000000000" },
+        genge:     { k:"1000100010001000", s:"0000100000001000", h:"1110111011101110", p:"1000100010001000" },
+        afrobeats: { k:"1001001010001001", s:"0000100000001000", h:"0010001000100010", p:"0000000000000000" },
+        afrobeat:  { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0010001000100010" },
+        lingala:   { k:"1000100010001000", s:"0000100000001000", h:"1010101010101010", p:"0010001000100010" },
+        seben:     { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0010001000100010" },
+        soukous:   { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0010001000100010" },
+        amapiano:  { k:"1010101010101010", s:"0000100000001000", h:"0000000000000000", p:"1010101010101010" },
+        kwaito:    { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"1000100010001000" },
+        gqom:      { k:"1001001001001000", s:"0000000000001000", h:"0000000000000000", p:"1000000010000000" },
+        bongo:     { k:"1001001010001001", s:"0000100000001000", h:"0010001000100010", p:"0000000000000000" },
+        singeli:   { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"1000100010001000" },
+        coupe:     { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"1000000010000000" },
+        zouk:      { k:"1000000010001000", s:"0000100000001000", h:"1111111111111111", p:"1000000010000000" },
+        kizomba:   { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"1000100010001000" },
+        taarab:    { k:"1000000010000000", s:"0000100000001000", h:"0010001000100010", p:"0000000100000001" },
+        worship:   { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0000000000000000" },
+        reggae:    { k:"1000000010000000", s:"0000100000001000", h:"0000000000000000", p:"0100100100100100" },
+        hiphop:    { k:"1000100010001000", s:"0000100000001000", h:"1010101010101010", p:"0000000000000000" },
+        rock:      { k:"1000100010001000", s:"0000100000001000", h:"1010101010101010", p:"1000100010001000" },
+        house:     { k:"1000100010001000", s:"0000100000001000", h:"1111111111111111", p:"0000000000000000" },
+        clave:     { k:"1001001001001000", s:"0000000000000000", h:"0000000000000000", p:"1001001010010000" },
+        poly:      { k:"1000000010000000", s:"0000100000001000", h:"1010101010101010", p:"0000000100000001" }
+    };
+
+    function loadGenre(genreKey) {
+        if(!presets[genreKey]) return;
+        const p = presets[genreKey];
+        pattern.kick = p.k.split('').map(Number);
+        pattern.snare = p.s.split('').map(Number);
+        pattern.hihat = p.h.split('').map(Number);
+        pattern.perc = p.p.split('').map(Number);
+        drawGrid();
+        document.querySelectorAll('.genre-grid button').forEach(btn => {
+            btn.classList.remove('active-genre');
+            if(btn.dataset.genre === genreKey) btn.classList.add('active-genre');
+        });
+        showToast(`Loaded: ${genreKey.toUpperCase()}`);
+    }
+
+    /* =========================================
+       4. SCHEDULER & LOGIC
+       ========================================= */
+    
+    function nextNote() {
+        const secondsPerBeat = 60.0 / tempo;
+        nextNoteTime += 0.25 * secondsPerBeat;
+        currentStep++;
+        if (currentStep === stepCount) currentStep = 0;
+    }
+
+    function scheduleNote(stepNumber, time) {
+        const drawTime = (time - audioCtx.currentTime) * 1000;
+        setTimeout(() => updatePlayhead(stepNumber), Math.max(0, drawTime));
+        if (pattern.kick[stepNumber]) playKick(time);
+        if (pattern.snare[stepNumber]) playSnare(time);
+        if (pattern.hihat[stepNumber]) playHiHat(time);
+        if (pattern.perc[stepNumber]) playPerc(time);
+    }
+
+    function scheduler() {
+        while (nextNoteTime < audioCtx.currentTime + scheduleAheadTime) {
+            scheduleNote(currentStep, nextNoteTime);
+            nextNote();
+        }
+        timerID = setTimeout(scheduler, lookahead);
+    }
+
+    function togglePlay() {
+        if (!audioCtx) initAudio();
+        if (isPlaying) {
+            isPlaying = false; clearTimeout(timerID);
+            document.getElementById('play-btn').textContent = "▶";
+        } else {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            isPlaying = true; currentStep = 0; nextNoteTime = audioCtx.currentTime + 0.1; scheduler();
+            document.getElementById('play-btn').textContent = "⏸";
+        }
+    }
+
+    function stop() {
+        isPlaying = false; clearTimeout(timerID);
+        document.getElementById('play-btn').textContent = "▶"; currentStep = 0; updatePlayhead(-1); 
+    }
+
+    /* =========================================
+       5. UI
+       ========================================= */
+
+    function createGrid() {
+        ['kick', 'snare', 'hihat', 'perc'].forEach((track, index) => {
+            const container = document.getElementById(track === 'hihat' ? 'hat-row' : track + '-row');
+            container.innerHTML = '';
+            for(let i=0; i<stepCount; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'step-btn';
+                btn.onclick = () => { pattern[track][i] = pattern[track][i] ? 0 : 1; drawGrid(); };
+                container.appendChild(btn);
+            }
+        });
+    }
+
+    function drawGrid() {
+        ['kick', 'snare', 'hihat', 'perc'].forEach((track, index) => {
+            const container = document.getElementById(track === 'hihat' ? 'hat-row' : track + '-row');
+            const buttons = container.children;
+            for(let i=0; i<stepCount; i++) {
+                if(pattern[track][i]) buttons[i].classList.add('active');
+                else buttons[i].classList.remove('active');
+            }
+        });
+    }
+
+    function updatePlayhead(step) {
+        document.querySelectorAll('.step-btn').forEach(b => b.classList.remove('current-beat'));
+        if (step >= 0) {
+            document.querySelectorAll(`.track-kick .step-btn:nth-child(${step+1}), .track-snare .step-btn:nth-child(${step+1}), .track-hihat .step-btn:nth-child(${step+1}), .track-perc .step-btn:nth-child(${step+1})`).forEach(el => el.classList.add('current-beat'));
+        }
+    }
+
+    function showToast(msg) {
+        const el = document.getElementById('status-msg');
+        el.textContent = msg; el.style.opacity = 1;
+        setTimeout(() => el.style.opacity = 0, 2000);
+    }
+
+    function drawVisualizer() {
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = canvas.offsetWidth;
+        const h = canvas.height = canvas.offsetHeight;
+        const bufferLen = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLen);
+        function render() {
+            requestAnimationFrame(render);
+            analyser.getByteFrequencyData(dataArray);
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+            const barW = (w / bufferLen) * 2.5;
+            let x = 0;
+            for(let i=0; i<bufferLen; i++) {
+                const barH = dataArray[i] / 2;
+                const r = barH + (25 * (i/bufferLen));
+                const g = 250 * (i/bufferLen);
+                const b = 200;
+                ctx.fillStyle = `rgb(${r},${g},${b})`;
+                ctx.fillRect(x, h - barH, barW, barH);
+                x += barW + 1;
+            }
+        }
+        render();
+    }
+
+    // Events
+    document.getElementById('init-btn').onclick = initAudio;
+    document.getElementById('play-btn').onclick = togglePlay;
+    document.getElementById('stop-btn').onclick = stop;
+    document.getElementById('bpm-slider').oninput = (e) => { tempo = parseInt(e.target.value); document.getElementById('bpm-val').textContent = tempo; };
+    document.getElementById('vol-slider').oninput = (e) => { if(masterGain) masterGain.gain.value = e.target.value / 100; };
+    document.getElementById('piano-vol').oninput = (e) => { if(pianoGain) pianoGain.gain.value = e.target.value / 100; };
+    
+    document.querySelectorAll('#genre-container button').forEach(btn => {
+        btn.onclick = () => loadGenre(btn.dataset.genre);
+    });
+
+    // Piano Events
+    document.getElementById('piano-toggle').onclick = togglePiano;
+
+    createGrid();
+    loadGenre('isukuti'); 
+
+</script>
+</body>
+</html>
